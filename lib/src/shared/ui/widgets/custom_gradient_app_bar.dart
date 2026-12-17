@@ -8,6 +8,10 @@ enum CustomGradientAppBarVariant { surface, green, orange, pink }
 
 class CustomGradientAppBar extends StatelessWidget
     implements PreferredSizeWidget {
+  static const double toolbarHeight = 72;
+  static const double leadingWidth = 84;
+  static const double backIconSize = 28;
+
   final String title;
   final String? subtitle;
   final CustomGradientAppBarVariant variant;
@@ -18,6 +22,7 @@ class CustomGradientAppBar extends StatelessWidget
   final IconData? actionIcon;
   final VoidCallback? onActionPressed;
   final String? actionTooltip;
+  final bool largeActionButton;
   final Widget? trailing;
 
   const CustomGradientAppBar({
@@ -32,10 +37,9 @@ class CustomGradientAppBar extends StatelessWidget
     this.actionIcon,
     this.onActionPressed,
     this.actionTooltip,
+    this.largeActionButton = false,
     this.trailing,
   });
-
-  double get _toolbarHeight => subtitle == null ? 50 : 60;
 
   @override
   Widget build(BuildContext context) {
@@ -53,10 +57,10 @@ class CustomGradientAppBar extends StatelessWidget
         shadowColor: Colors.transparent,
         elevation: 0,
         scrolledUnderElevation: 0,
-        toolbarHeight: _toolbarHeight,
+        toolbarHeight: toolbarHeight,
         automaticallyImplyLeading: false,
         leading: resolvedLeading,
-        leadingWidth: resolvedLeading == null ? 0 : 72,
+        leadingWidth: resolvedLeading == null ? 0 : leadingWidth,
         titleSpacing: resolvedLeading == null ? 20 : 0,
         iconTheme: IconThemeData(color: palette.foregroundColor),
         systemOverlayStyle: palette.overlayStyle,
@@ -88,10 +92,12 @@ class CustomGradientAppBar extends StatelessWidget
       padding: const EdgeInsets.only(left: 16, top: 8, bottom: 8),
       child: _CustomGradientAppBarIconButton(
         icon: Icons.arrow_back_ios_new_rounded,
+        iconSize: backIconSize,
         foregroundColor: palette.buttonForegroundColor,
         backgroundColor: palette.buttonBackgroundColor,
         borderColor: palette.buttonBorderColor,
         onPressed: () => Navigator.maybePop(context),
+        tooltip: MaterialLocalizations.of(context).backButtonTooltip,
       ),
     );
   }
@@ -116,6 +122,10 @@ class CustomGradientAppBar extends StatelessWidget
           ),
           child: _CustomGradientAppBarIconButton(
             icon: actionIcon!,
+            iconSize: largeActionButton ? backIconSize : 20,
+            size: largeActionButton
+                ? const Size(leadingWidth - 16, toolbarHeight - 16)
+                : const Size.square(42),
             foregroundColor: palette.buttonForegroundColor,
             backgroundColor: palette.buttonBackgroundColor,
             borderColor: palette.buttonBorderColor,
@@ -131,7 +141,7 @@ class CustomGradientAppBar extends StatelessWidget
 
   @override
   Size get preferredSize =>
-      Size.fromHeight(_toolbarHeight + (bottom?.preferredSize.height ?? 0));
+      Size.fromHeight(toolbarHeight + (bottom?.preferredSize.height ?? 0));
 }
 
 class _CustomGradientAppBarTitle extends StatelessWidget {
@@ -186,6 +196,8 @@ class _CustomGradientAppBarTitle extends StatelessWidget {
 
 class _CustomGradientAppBarIconButton extends StatelessWidget {
   final IconData icon;
+  final double iconSize;
+  final Size size;
   final Color foregroundColor;
   final Color backgroundColor;
   final Color borderColor;
@@ -194,6 +206,8 @@ class _CustomGradientAppBarIconButton extends StatelessWidget {
 
   const _CustomGradientAppBarIconButton({
     required this.icon,
+    this.iconSize = 20,
+    this.size = const Size.square(42),
     required this.foregroundColor,
     required this.backgroundColor,
     required this.borderColor,
@@ -206,12 +220,14 @@ class _CustomGradientAppBarIconButton extends StatelessWidget {
     Widget child = Material(
       color: Colors.transparent,
       child: Ink(
-        width: 42,
-        height: 42,
+        width: size.width,
+        height: size.height,
         child: InkWell(
           borderRadius: BorderRadius.circular(14),
           onTap: onPressed,
-          child: Center(child: Icon(icon, size: 20, color: foregroundColor)),
+          child: Center(
+            child: Icon(icon, size: iconSize, color: foregroundColor),
+          ),
         ),
       ),
     );

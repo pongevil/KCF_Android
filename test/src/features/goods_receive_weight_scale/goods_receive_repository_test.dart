@@ -77,54 +77,69 @@ void main() {
     verify(() => client.get(path)).called(1);
   });
 
-  test('loads SKU, packaging, and latest batch from setup endpoint', () async {
-    final client = MockApiClient();
-    final repository = GoodsReceiveRepository(client);
-    const path = 'WM3_API_Mobile/api/GoodsReceiveWeightScale/Setup';
-    when(
-      () => client.get(path, queryParameters: {'device_id': 'LINE-01'}),
-    ).thenAnswer(
-      (_) async => Response(
-        requestOptions: RequestOptions(path: path),
-        statusCode: 200,
-        data: {
-          'is_success': true,
-          'data': {
-            'station': {
-              'line_id': '1',
-              'line_name': 'LINE-01',
-              'scale_id': '1',
-              'scale_name': 'Scale 1',
-              'printer_id': '1',
-              'printer_name': 'Printer 1',
-            },
-            'skus': [
-              {'sku_id': 'SKU-ID', 'sku_code': 'SKU-01', 'sku_name': 'Chicken'},
-            ],
-            'packagings': [
-              {
-                'packaging_id': 'PACK-ID',
-                'packaging_name': 'Bag 10 kg',
-                'capacity_kg': 10,
+  test(
+    'loads SKU, grades, packaging, and latest batch from setup endpoint',
+    () async {
+      final client = MockApiClient();
+      final repository = GoodsReceiveRepository(client);
+      const path = 'WM3_API_Mobile/api/GoodsReceiveWeightScale/Setup';
+      when(
+        () => client.get(path, queryParameters: {'device_id': 'LINE-01'}),
+      ).thenAnswer(
+        (_) async => Response(
+          requestOptions: RequestOptions(path: path),
+          statusCode: 200,
+          data: {
+            'is_success': true,
+            'data': {
+              'station': {
+                'line_id': '1',
+                'line_name': 'LINE-01',
+                'scale_id': '1',
+                'scale_name': 'Scale 1',
+                'printer_id': '1',
+                'printer_name': 'Printer 1',
               },
-            ],
-            'latest_batch': {
-              'batch_master_id': 'BATCH-ID',
-              'batch_no': '46569302',
-              'production_date': '2026-10-29T00:00:00',
+              'skus': [
+                {
+                  'sku_id': 'SKU-ID',
+                  'sku_code': 'SKU-01',
+                  'sku_name': 'Chicken',
+                },
+              ],
+              'grades': [
+                {'id': 'E', 'name': 'Extra grade'},
+                {'id': 'A', 'name': 'Updated A'},
+              ],
+              'packagings': [
+                {
+                  'packaging_id': 'PACK-ID',
+                  'packaging_name': 'Bag 10 kg',
+                  'capacity_kg': 10,
+                },
+              ],
+              'latest_batch': {
+                'batch_master_id': 'BATCH-ID',
+                'batch_no': '46569302',
+                'production_date': '2026-10-29T00:00:00',
+              },
             },
           },
-        },
-      ),
-    );
+        ),
+      );
 
-    final setup = await repository.fetchSetup(deviceId: 'LINE-01');
+      final setup = await repository.fetchSetup(deviceId: 'LINE-01');
 
-    expect(setup.skus.single.code, 'SKU-01');
-    expect(setup.packagings.single.name, 'Bag 10 kg');
-    expect(setup.packagings.single.capacityKg, 10);
-    expect(setup.latestBatch?.batchNo, '46569302');
-  });
+      expect(setup.skus.single.code, 'SKU-01');
+      expect(setup.grades.map((grade) => (grade.id, grade.name)), [
+        ('E', 'Extra grade'),
+        ('A', 'Updated A'),
+      ]);
+      expect(setup.packagings.single.name, 'Bag 10 kg');
+      expect(setup.packagings.single.capacityKg, 10);
+      expect(setup.latestBatch?.batchNo, '46569302');
+    },
+  );
 
   test('loads receipt labels for reprint from WM3_API_Mobile', () async {
     final client = MockApiClient();

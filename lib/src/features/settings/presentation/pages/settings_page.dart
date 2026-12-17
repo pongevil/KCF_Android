@@ -1,5 +1,7 @@
+import 'package:bs_mobile/src/core/localization/locale_extension.dart';
 import 'package:bs_mobile/src/core/routing/routes.dart';
 import 'package:bs_mobile/src/shared/ui/widgets/app_text.dart';
+import 'package:bs_mobile/src/shared/ui/widgets/custom_gradient_app_bar.dart';
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 
@@ -9,7 +11,9 @@ class SettingsPage extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      appBar: AppBar(title: const AppText('Settings')),
+      appBar: CustomGradientAppBar(
+        title: context.tr('settings.title', fallback: 'Settings'),
+      ),
       body: ListView(
         children: [
           ListTile(

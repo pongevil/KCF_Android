@@ -129,7 +129,8 @@ class _PhotoCapturePageState extends State<PhotoCapturePage>
           left: 12,
           child: _buildControlButton(
             icon: Icons.arrow_back_ios_new_rounded,
-            size: 22,
+            size: 28,
+            diameter: 56,
             onTap: () => Navigator.pop(context),
           ),
         ),
@@ -216,13 +217,14 @@ class _PhotoCapturePageState extends State<PhotoCapturePage>
     required IconData icon,
     required VoidCallback onTap,
     double size = 24,
+    double diameter = 44,
     bool isActive = false,
   }) {
     return GestureDetector(
       onTap: onTap,
       child: Container(
-        width: 44,
-        height: 44,
+        width: diameter,
+        height: diameter,
         decoration: BoxDecoration(
           color: isActive
               ? Colors.amber.withOpacity(0.9)

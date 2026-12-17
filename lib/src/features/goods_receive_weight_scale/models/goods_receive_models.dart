@@ -90,17 +90,46 @@ class ReceiveSku extends Equatable {
     required this.code,
     required this.name,
     this.imageUrl,
+    this.itemType,
+    this.itemGroup,
+    this.categoryId,
+    this.subCategoryId,
+    this.productId,
+    this.grade,
   });
   final String id, code, name;
   final String? imageUrl;
+  final String? itemType,
+      itemGroup,
+      categoryId,
+      subCategoryId,
+      productId,
+      grade;
   factory ReceiveSku.fromJson(Map<String, dynamic> j) => ReceiveSku(
     id: j['sku_id']?.toString() ?? '',
     code: j['sku_code']?.toString() ?? '',
     name: j['sku_name']?.toString() ?? '',
     imageUrl: j['image_url']?.toString(),
+    itemType: j['item_type']?.toString().trim(),
+    itemGroup: j['item_group']?.toString().trim(),
+    categoryId: j['category_id']?.toString(),
+    subCategoryId: j['sub_category_id']?.toString(),
+    productId: j['product_id']?.toString(),
+    grade: j['grade']?.toString().trim(),
   );
   @override
-  List<Object?> get props => [id, code, name, imageUrl];
+  List<Object?> get props => [
+    id,
+    code,
+    name,
+    imageUrl,
+    itemType,
+    itemGroup,
+    categoryId,
+    subCategoryId,
+    productId,
+    grade,
+  ];
 }
 
 class PackagingOption extends Equatable {
@@ -120,17 +149,56 @@ class PackagingOption extends Equatable {
   List<Object?> get props => [id, name, capacityKg];
 }
 
+class ReceiveCatalogOption extends Equatable {
+  const ReceiveCatalogOption({
+    required this.id,
+    required this.name,
+    this.parentId,
+  });
+
+  final String id, name;
+  final String? parentId;
+
+  factory ReceiveCatalogOption.fromJson(Map<String, dynamic> j) =>
+      ReceiveCatalogOption(
+        id: j['id']?.toString() ?? '',
+        name: j['name']?.toString() ?? '',
+        parentId: j['parent_id']?.toString(),
+      );
+
+  static List<ReceiveCatalogOption>? listFromJson(Object? value) =>
+      value is List
+      ? value
+            .whereType<Map>()
+            .map(
+              (row) =>
+                  ReceiveCatalogOption.fromJson(Map<String, dynamic>.from(row)),
+            )
+            .toList(growable: false)
+      : null;
+
+  @override
+  List<Object?> get props => [id, name, parentId];
+}
+
 class GoodsReceiveSetup extends Equatable {
   const GoodsReceiveSetup({
     required this.station,
     required this.skus,
     required this.packagings,
     this.latestBatch,
+    this.itemTypes,
+    this.itemGroups,
+    this.products = const [],
+    this.grades = const [],
   });
   final WeightScaleStation station;
   final List<ReceiveSku> skus;
   final List<PackagingOption> packagings;
   final ReceiveBatch? latestBatch;
+  final List<ReceiveCatalogOption>? itemTypes, itemGroups;
+  final List<ReceiveCatalogOption> products;
+  final List<ReceiveCatalogOption> grades;
   factory GoodsReceiveSetup.fromJson(Map<String, dynamic> j) =>
       GoodsReceiveSetup(
         station: WeightScaleStation.fromJson(
@@ -149,9 +217,22 @@ class GoodsReceiveSetup extends Equatable {
                 Map<String, dynamic>.from(j['latest_batch'] as Map),
               )
             : null,
+        itemTypes: ReceiveCatalogOption.listFromJson(j['item_types']),
+        itemGroups: ReceiveCatalogOption.listFromJson(j['item_groups']),
+        products: ReceiveCatalogOption.listFromJson(j['products']) ?? const [],
+        grades: ReceiveCatalogOption.listFromJson(j['grades']) ?? const [],
       );
   @override
-  List<Object?> get props => [station, skus, packagings, latestBatch];
+  List<Object?> get props => [
+    station,
+    skus,
+    packagings,
+    latestBatch,
+    itemTypes,
+    itemGroups,
+    products,
+    grades,
+  ];
 }
 
 class ReceiveBatch extends Equatable {

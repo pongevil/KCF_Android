@@ -4,7 +4,6 @@ import 'package:bs_mobile/index.dart';
 import 'package:bs_mobile/src/core/helpers/quantity_formatter.dart';
 import 'package:bs_mobile/src/core/theme/theme_extensions.dart';
 import 'package:bs_mobile/src/app/di/injection.dart';
-import 'package:bs_mobile/src/features/device_settings/models/device_connection_settings.dart';
 import 'package:bs_mobile/src/features/device_settings/repository/device_settings_repository.dart';
 import 'package:bs_mobile/src/features/goods_receive_weight_scale/models/goods_receive_models.dart';
 import 'package:bs_mobile/src/features/goods_receive_weight_scale/presentation/bloc/goods_receive_bloc.dart';
@@ -20,15 +19,29 @@ class GoodsReceivePage extends StatefulWidget {
 }
 
 class _GoodsReceivePageState extends State<GoodsReceivePage> {
+  static const double _actionButtonHeight = 76;
+  static const int _defaultScalePort = 4660;
+
   final _cartController = TextEditingController();
   final _cartFocus = FocusNode();
   ReceiveSku? _sku;
   PackagingOption? _packaging;
-  DeviceConnectionSettings? _deviceSettings;
+  String? _itemType;
+  String? _itemGroup;
+  String? _productId;
+  String? _itemGrade;
+  bool _gradeMismatch = false;
   WeightScaleMapping? _selectedMapping;
   WeightReading? _latestReading;
-  String _lastSubmittedCartId = '';
+  bool _orderHasPrinted = false;
   Timer? _weightPollingTimer;
+
+  bool get _orderInputsLocked {
+    final state = context.read<GoodsReceiveBloc>().state;
+    return _orderHasPrinted ||
+        state is GoodsReceiveSubmitting ||
+        state is GoodsReceiveClosing;
+  }
 
   @override
   void initState() {
@@ -41,9 +54,7 @@ class _GoodsReceivePageState extends State<GoodsReceivePage> {
     final goodsRepo = getIt<GoodsReceiveRepository>();
     try {
       final settings = await deviceRepo.load();
-      setState(() {
-        _deviceSettings = settings;
-      });
+      if (!mounted) return;
 
       if (settings.packingLine.isNotEmpty) {
         try {
@@ -55,7 +66,7 @@ class _GoodsReceivePageState extends State<GoodsReceivePage> {
               break;
             }
           }
-          if (mapping != null) {
+          if (mounted && mapping != null) {
             setState(() {
               _selectedMapping = mapping;
             });
@@ -100,7 +111,7 @@ class _GoodsReceivePageState extends State<GoodsReceivePage> {
       GoodsReceiveWeightRequested(
         setup,
         scaleIp: _selectedMapping?.scaleIp ?? setup.station.scaleIp ?? '',
-        scalePort: _selectedMapping?.scalePort ?? 4660,
+        scalePort: _selectedMapping?.scalePort ?? _defaultScalePort,
         silent: silent,
       ),
     );
@@ -126,6 +137,9 @@ class _GoodsReceivePageState extends State<GoodsReceivePage> {
         } else if (state is GoodsReceiveWeightReady) {
           _latestReading = state.reading;
           _scheduleWeightRead(state.setup);
+        } else if (state is GoodsReceiveWaitingForUnload) {
+          _latestReading = state.reading;
+          _scheduleWeightRead(state.setup);
         } else if (state is GoodsReceiveWeightFailure) {
           _scheduleWeightRead(state.setup, delay: const Duration(seconds: 2));
         } else if (state is GoodsReceiveSubmitting ||
@@ -141,26 +155,23 @@ class _GoodsReceivePageState extends State<GoodsReceivePage> {
               fallback: 'บันทึกและพิมพ์ Label สำเร็จ',
             ),
           );
-          if (_lastSubmittedCartId.isNotEmpty &&
-              _cartController.text.trim().isEmpty) {
-            _cartController.value = TextEditingValue(
-              text: _lastSubmittedCartId,
-              selection: TextSelection.collapsed(
-                offset: _lastSubmittedCartId.length,
-              ),
-            );
-          }
-          setState(() {
-            _sku = null;
-            _packaging = null;
-          });
-          _cartFocus.requestFocus();
-          _requestWeight(state.setup, silent: _latestReading != null);
+          _orderHasPrinted = true;
+          _cartFocus.unfocus();
+          _requestWeight(state.setup, silent: true);
         } else if (state is GoodsReceiveCloseSuccess) {
           CustomShowAlert.showSuccess(state.message);
           _cartController.clear();
-          _lastSubmittedCartId = '';
-          _requestWeight(state.setup, silent: _latestReading != null);
+          _itemType = null;
+          _itemGroup = null;
+          _productId = null;
+          _sku = null;
+          _itemGrade = null;
+          _packaging = null;
+          _gradeMismatch = false;
+          _latestReading = null;
+          _orderHasPrinted = false;
+          _cartFocus.requestFocus();
+          _requestWeight(state.setup);
         }
       },
       builder: (context, state) {
@@ -168,6 +179,7 @@ class _GoodsReceivePageState extends State<GoodsReceivePage> {
           GoodsReceiveReady s => s.setup,
           GoodsReceiveWeightLoading s => s.setup,
           GoodsReceiveWeightReady s => s.setup,
+          GoodsReceiveWaitingForUnload s => s.setup,
           GoodsReceiveWeightFailure s => s.setup,
           GoodsReceiveSubmitting s => s.setup,
           GoodsReceiveSuccess s => s.setup,
@@ -179,6 +191,7 @@ class _GoodsReceivePageState extends State<GoodsReceivePage> {
         final reading =
             switch (state) {
               GoodsReceiveWeightReady s => s.reading,
+              GoodsReceiveWaitingForUnload s => s.reading,
               GoodsReceiveSubmitting s => s.reading,
               GoodsReceiveFailure s => s.reading,
               _ => null,
@@ -195,6 +208,15 @@ class _GoodsReceivePageState extends State<GoodsReceivePage> {
               fallback: 'D0004 Goods Receive Weight Scale',
             ),
             variant: CustomGradientAppBarVariant.green,
+            actionIcon: Icons.description_outlined,
+            actionTooltip: context.tr(
+              'goods_receive.station',
+              fallback: 'ข้อมูลจุดชั่ง',
+            ),
+            largeActionButton: true,
+            onActionPressed: setup == null
+                ? null
+                : () => _showStationDetails(context, setup),
           ),
           body: setup == null
               ? Center(
@@ -259,13 +281,9 @@ class _GoodsReceivePageState extends State<GoodsReceivePage> {
           flex: 3,
           child: Column(
             children: [
-              _stationCard(context, setup),
+              _itemFilterRow(context, setup),
               const SizedBox(height: 10),
-              _cartField(context),
-              const SizedBox(height: 10),
-              Expanded(child: _skuSelector(context, setup, 2)),
-              const SizedBox(height: 10),
-              _packagingSelector(context, setup),
+              Expanded(child: _skuSelection(context, setup)),
             ],
           ),
         ),
@@ -273,7 +291,10 @@ class _GoodsReceivePageState extends State<GoodsReceivePage> {
         Expanded(
           flex: 2,
           child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
+              _packagingSelector(context, setup),
+              const SizedBox(height: 10),
               Expanded(child: _weightPanel(context, setup, reading, state)),
               const SizedBox(height: 14),
               _actionButtons(context, setup, reading, state),
@@ -292,28 +313,26 @@ class _GoodsReceivePageState extends State<GoodsReceivePage> {
   ) {
     return Column(
       children: [
-        _stationCard(context, setup),
-        const SizedBox(height: 12),
-        _cartField(context),
+        _itemFilterRow(context, setup),
         const SizedBox(height: 12),
         Expanded(
           child: Row(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              Expanded(
-                flex: 3,
-                child: Column(
-                  children: [
-                    Expanded(child: _skuSelector(context, setup, 2)),
-                    const SizedBox(height: 10),
-                    _packagingSelector(context, setup),
-                  ],
-                ),
-              ),
+              Expanded(flex: 3, child: _skuSelection(context, setup)),
               const SizedBox(width: 12),
               Expanded(
                 flex: 2,
-                child: _weightPanel(context, setup, reading, state),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    _packagingSelector(context, setup),
+                    const SizedBox(height: 10),
+                    Expanded(
+                      child: _weightPanel(context, setup, reading, state),
+                    ),
+                  ],
+                ),
               ),
             ],
           ),
@@ -324,66 +343,68 @@ class _GoodsReceivePageState extends State<GoodsReceivePage> {
     );
   }
 
-  Widget _stationCard(BuildContext context, GoodsReceiveSetup setup) {
-    final cs = context.colorScheme;
-    final hasDeviceSettings =
-        _deviceSettings != null && _deviceSettings!.packingLine.isNotEmpty;
-
-    return CustomCard(
-      title: context.tr('goods_receive.station', fallback: 'ข้อมูลจุดชั่ง'),
-      padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 14),
-      child: Column(
-        children: [
-          Row(
+  Future<void> _showStationDetails(
+    BuildContext context,
+    GoodsReceiveSetup setup,
+  ) {
+    final mapping = _selectedMapping;
+    final scaleIp = ToDisplayShow.trimOrNull(
+      mapping?.scaleIp ?? setup.station.scaleIp,
+    );
+    final scalePort = mapping?.scalePort ?? _defaultScalePort;
+    final printerIp = ToDisplayShow.trimOrNull(
+      mapping?.printerIp ?? setup.station.printerIp,
+    );
+    final unavailable = context.tr('common.not_available', fallback: 'N/A');
+    return showDialog<void>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        scrollable: true,
+        title: AppText(
+          context.tr('goods_receive.station', fallback: 'ข้อมูลจุดชั่ง'),
+          fontWeight: FontWeight.w700,
+        ),
+        content: SizedBox(
+          width: 420,
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            spacing: 10,
             children: [
-              Expanded(
-                child: _info(
-                  context.tr('goods_receive.line', fallback: 'Line'),
-                  setup.station.lineName,
-                ),
+              _info(
+                context.tr('goods_receive.line', fallback: 'Line'),
+                setup.station.lineName,
               ),
-              Expanded(
-                child: _info(
-                  context.tr('goods_receive.scale', fallback: 'เครื่องชั่ง'),
-                  setup.station.scaleName,
-                ),
+              _info(
+                context.tr('goods_receive.scale', fallback: 'เครื่องชั่ง'),
+                setup.station.scaleName,
               ),
-              Expanded(
-                child: _info(
-                  context.tr('goods_receive.printer', fallback: 'Printer'),
-                  setup.station.printerName,
-                ),
+              _info(
+                context.tr('goods_receive.printer', fallback: 'Printer'),
+                setup.station.printerName,
               ),
-              Expanded(
-                child: _info('Batch No.', setup.latestBatch?.batchNo ?? 'N/A'),
+              const Divider(),
+              _info(
+                context.tr(
+                  'goods_receive.scale_address',
+                  fallback: 'IP:Port เครื่องชั่ง',
+                ),
+                scaleIp == null ? unavailable : '$scaleIp:$scalePort',
+              ),
+              _info(
+                context.tr(
+                  'goods_receive.printer_address',
+                  fallback: 'IP เครื่องพิมพ์',
+                ),
+                printerIp ?? unavailable,
               ),
             ],
           ),
-          if (hasDeviceSettings) ...[
-            const SizedBox(height: 12),
-            Divider(color: cs.outlineVariant),
-            const SizedBox(height: 12),
-            Row(
-              children: [
-                Expanded(
-                  child: _info(
-                    'Scale IP:Port',
-                    _selectedMapping != null
-                        ? '${_selectedMapping!.scaleIp}:${_selectedMapping!.scalePort}'
-                        : 'N/A',
-                  ),
-                ),
-                Expanded(
-                  child: _info(
-                    'Printer IP:Port',
-                    _selectedMapping != null
-                        ? _selectedMapping!.printerIp
-                        : 'N/A',
-                  ),
-                ),
-              ],
-            ),
-          ],
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(dialogContext).pop(),
+            child: AppText(context.tr('common.close', fallback: 'ปิด')),
+          ),
         ],
       ),
     );
@@ -394,8 +415,8 @@ class _GoodsReceivePageState extends State<GoodsReceivePage> {
       controller: _cartController,
       focusNode: _cartFocus,
       labelText: context.tr(
-        'goods_receive.cart_id',
-        fallback: '1. Scan / ระบุ Cart ID',
+        'goods_receive.step_scan_cart',
+        fallback: '1. Scan Cart ID',
       ),
       hintText: context.tr(
         'goods_receive.cart_hint',
@@ -403,88 +424,323 @@ class _GoodsReceivePageState extends State<GoodsReceivePage> {
       ),
       prefixIcon: const Icon(Icons.qr_code_scanner_rounded),
       keyboardType: TextInputType.none,
+      readOnly: _orderInputsLocked,
+      onChanged: (_) => _setSkuFilters(),
       textInputAction: TextInputAction.done,
       onFieldSubmitted: (_) => FocusScope.of(context).unfocus(),
     );
   }
 
-  Widget _skuSelector(
-    BuildContext context,
-    GoodsReceiveSetup setup,
-    int columns,
-  ) {
+  List<String> _filterOptions(Iterable<String?> values) =>
+      values.nonNulls.where((value) => value.isNotEmpty).toSet().toList()
+        ..sort();
+
+  void _setSkuFilters({String? type, String? group, String? productId}) {
+    setState(() {
+      _itemType = type;
+      _itemGroup = group;
+      _productId = productId;
+      _itemGrade = null;
+      _gradeMismatch = false;
+      _sku = null;
+      _packaging = null;
+    });
+  }
+
+  void _selectItemGrade(BuildContext context, String grade) {
+    final sku = _sku;
+    if (sku == null) return;
+    if (sku.grade?.toUpperCase() != grade) {
+      setState(() {
+        _itemGrade = null;
+        _packaging = null;
+        _gradeMismatch = true;
+      });
+      CustomShowAlert.showWarning(
+        context.tr(
+          'goods_receive.grade_mismatch',
+          fallback:
+              'Grade {grade} ไม่ตรงกับ SKU {sku} กรุณาเลือก Grade ให้ตรงกับสินค้า',
+          params: {'grade': grade, 'sku': sku.code},
+        ),
+      );
+      return;
+    }
+
+    if (_itemGrade == grade) return;
+    setState(() {
+      _itemGrade = grade;
+      _packaging = null;
+      _gradeMismatch = false;
+    });
+  }
+
+  String? _selectedCategoryId(GoodsReceiveSetup setup) => setup.itemTypes
+      ?.where((option) => option.id == _itemType)
+      .firstOrNull
+      ?.parentId;
+
+  Widget _itemDropdown({
+    required String label,
+    required String? value,
+    required Map<String, String> options,
+    required bool canSelect,
+    required ValueChanged<String> onChanged,
+  }) {
+    return Customdropdown<String>(
+      key: ValueKey((label, value)),
+      label: label,
+      compact: true,
+      enabled: canSelect && !_orderInputsLocked && options.isNotEmpty,
+      value: value,
+      items: options.keys.toList(),
+      itemToString: (id) => options[id]!,
+      onChanged: (selected) {
+        if (selected != null && selected != value) onChanged(selected);
+      },
+    );
+  }
+
+  Widget _itemFilterRow(BuildContext context, GoodsReceiveSetup setup) {
+    final categoryId = _selectedCategoryId(setup);
+    final types = setup.itemTypes;
+    final groups = setup.itemGroups;
+    final products = setup.products.where(
+      (product) => _itemGroup != null && product.parentId == _itemGroup,
+    );
+    return Row(
+      spacing: 8,
+      children: [
+        Expanded(flex: 5, child: _cartField(context)),
+        Expanded(
+          flex: 4,
+          child: _itemDropdown(
+            label: context.tr(
+              'goods_receive.step_item_type',
+              fallback: '2. เลือกชนิด Item',
+            ),
+            value: _itemType,
+            canSelect: _cartController.text.trim().isNotEmpty,
+            options: types == null
+                ? {
+                    for (final value in _filterOptions(
+                      setup.skus.map((sku) => sku.itemType),
+                    ))
+                      value: value,
+                  }
+                : {for (final type in types) type.id: type.name},
+            onChanged: (value) => _setSkuFilters(type: value),
+          ),
+        ),
+        Expanded(
+          flex: 4,
+          child: _itemDropdown(
+            label: context.tr(
+              'goods_receive.step_item_group',
+              fallback: '3. เลือกกลุ่ม Item',
+            ),
+            value: _itemGroup,
+            canSelect: _itemType != null,
+            options: groups == null
+                ? {
+                    for (final value in _filterOptions(
+                      setup.skus
+                          .where((sku) => sku.itemType == _itemType)
+                          .map((sku) => sku.itemGroup),
+                    ))
+                      value: value,
+                  }
+                : {
+                    for (final group in groups)
+                      if (categoryId != null && group.parentId == categoryId)
+                        group.id: group.name,
+                  },
+            onChanged: (value) => _setSkuFilters(type: _itemType, group: value),
+          ),
+        ),
+        Expanded(
+          flex: 4,
+          child: _itemDropdown(
+            label: context.tr(
+              'goods_receive.step_product',
+              fallback: '4. เลือกสินค้า',
+            ),
+            value: _productId,
+            canSelect: _itemGroup != null,
+            options: {for (final product in products) product.id: product.name},
+            onChanged: (value) => _setSkuFilters(
+              type: _itemType,
+              group: _itemGroup,
+              productId: value,
+            ),
+          ),
+        ),
+      ],
+    );
+  }
+
+  Widget _skuSelection(BuildContext context, GoodsReceiveSetup setup) {
+    final categoryId = _selectedCategoryId(setup);
+    final visibleSkus = _productId == null
+        ? const <ReceiveSku>[]
+        : setup.skus
+              .where((sku) {
+                final matchesType = setup.itemTypes == null
+                    ? sku.itemType == _itemType
+                    : sku.categoryId == categoryId;
+                final matchesGroup = setup.itemGroups == null
+                    ? sku.itemGroup == _itemGroup
+                    : sku.subCategoryId == _itemGroup;
+                return matchesType &&
+                    matchesGroup &&
+                    sku.productId == _productId;
+              })
+              .toList(growable: false);
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Expanded(child: _skuSelector(context, visibleSkus)),
+        const SizedBox(height: 10),
+        AppText(
+          context.tr(
+            'goods_receive.step_item_grade',
+            fallback: '6. เลือก Grade Item',
+          ),
+          fontWeight: FontWeight.w700,
+        ),
+        const SizedBox(height: 4),
+        if (setup.grades.isEmpty)
+          AppText(
+            context.tr(
+              'goods_receive.no_grade_options',
+              fallback: 'ไม่พบ Grade Item ที่เปิดใช้งาน',
+            ),
+          )
+        else
+          SingleChildScrollView(
+            scrollDirection: Axis.horizontal,
+            child: Row(
+              spacing: 8,
+              children: [
+                for (final grade in setup.grades)
+                  ChoiceChip(
+                    label: AppText(grade.name),
+                    selected: grade.id == _itemGrade,
+                    materialTapTargetSize: MaterialTapTargetSize.padded,
+                    onSelected: _orderInputsLocked || _sku == null
+                        ? null
+                        : (_) => _selectItemGrade(context, grade.id),
+                  ),
+              ],
+            ),
+          ),
+      ],
+    );
+  }
+
+  Widget _skuSelector(BuildContext context, List<ReceiveSku> skus) {
     final cs = context.colorScheme;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         AppText(
           context.tr(
-            'goods_receive.select_sku',
-            fallback: '2. เลือก SKU สินค้า',
+            'goods_receive.step_select_sku',
+            fallback: '5. เลือก SKU สินค้า',
           ),
           fontWeight: FontWeight.w700,
         ),
         const SizedBox(height: 6),
         Expanded(
-          child: Scrollbar(
-            child: GridView.builder(
-              key: const Key('goods-receive-sku-grid'),
-              primary: false,
-              physics: const ClampingScrollPhysics(),
-              gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
-                crossAxisCount: columns,
-                childAspectRatio: 1.8,
-                crossAxisSpacing: 8,
-                mainAxisSpacing: 8,
-              ),
-              itemCount: setup.skus.length,
-              itemBuilder: (_, index) {
-                final sku = setup.skus[index];
-                final selected = sku == _sku;
-                return InkWell(
-                  onTap: () => setState(() => _sku = sku),
-                  borderRadius: BorderRadius.circular(12),
-                  child: Card(
-                    margin: EdgeInsets.zero,
-                    color: selected ? cs.primaryContainer : cs.surface,
-                    shape: RoundedRectangleBorder(
-                      side: BorderSide(
-                        color: selected ? cs.primary : cs.outlineVariant,
-                        width: selected ? 2 : 1,
-                      ),
-                      borderRadius: BorderRadius.circular(12),
+          child: skus.isEmpty
+              ? Center(
+                  child: AppText(
+                    _productId == null
+                        ? context.tr(
+                            'goods_receive.product_required',
+                            fallback: 'กรุณาเลือกสินค้า',
+                          )
+                        : context.tr(
+                            'goods_receive.no_matching_skus',
+                            fallback: 'ไม่พบ SKU ที่ตรงกับรายการที่เลือก',
+                          ),
+                  ),
+                )
+              : Scrollbar(
+                  child: GridView.builder(
+                    key: const Key('goods-receive-sku-grid'),
+                    primary: false,
+                    physics: const ClampingScrollPhysics(),
+                    gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
+                      crossAxisCount: 2,
+                      childAspectRatio: 1.55,
+                      crossAxisSpacing: 8,
+                      mainAxisSpacing: 8,
                     ),
-                    child: Row(
-                      mainAxisAlignment: MainAxisAlignment.center,
-                      children: [
-                        _SkuImage(sku: sku, selected: selected),
-                        const SizedBox(width: 10),
-                        Flexible(
+                    itemCount: skus.length,
+                    itemBuilder: (_, index) {
+                      final sku = skus[index];
+                      final selected = sku == _sku;
+                      return InkWell(
+                        onTap: _orderInputsLocked
+                            ? null
+                            : () {
+                                if (_sku?.id == sku.id) return;
+                                setState(() {
+                                  _sku = sku;
+                                  _itemGrade = null;
+                                  _packaging = null;
+                                  _gradeMismatch = false;
+                                });
+                              },
+                        borderRadius: BorderRadius.circular(12),
+                        child: Card(
+                          margin: EdgeInsets.zero,
+                          clipBehavior: Clip.antiAlias,
+                          color: selected ? cs.primaryContainer : cs.surface,
+                          shape: RoundedRectangleBorder(
+                            side: BorderSide(
+                              color: selected ? cs.primary : cs.outlineVariant,
+                              width: selected ? 2 : 1,
+                            ),
+                            borderRadius: BorderRadius.circular(12),
+                          ),
                           child: Column(
-                            mainAxisAlignment: MainAxisAlignment.center,
-                            crossAxisAlignment: CrossAxisAlignment.start,
+                            crossAxisAlignment: CrossAxisAlignment.stretch,
                             children: [
-                              AppText(
-                                sku.name,
-                                fontWeight: FontWeight.w600,
-                                maxLines: 2,
-                                overflow: TextOverflow.ellipsis,
-                              ),
-                              AppText(
-                                sku.code,
-                                fontSize: 12,
-                                color: cs.onSurfaceVariant,
+                              Expanded(child: _SkuImage(sku: sku)),
+                              Padding(
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 8,
+                                  vertical: 6,
+                                ),
+                                child: Column(
+                                  children: [
+                                    AppText(
+                                      sku.name,
+                                      fontWeight: FontWeight.w600,
+                                      textAlign: TextAlign.center,
+                                      maxLines: 2,
+                                      overflow: TextOverflow.ellipsis,
+                                    ),
+                                    AppText(
+                                      sku.code,
+                                      fontSize: 12,
+                                      color: cs.onSurfaceVariant,
+                                      textAlign: TextAlign.center,
+                                      maxLines: 1,
+                                      overflow: TextOverflow.ellipsis,
+                                    ),
+                                  ],
+                                ),
                               ),
                             ],
                           ),
                         ),
-                      ],
-                    ),
+                      );
+                    },
                   ),
-                );
-              },
-            ),
-          ),
+                ),
         ),
       ],
     );
@@ -496,27 +752,41 @@ class _GoodsReceivePageState extends State<GoodsReceivePage> {
       children: [
         AppText(
           context.tr(
-            'goods_receive.select_packaging',
-            fallback: '3. เลือก Packaging',
+            'goods_receive.step_packaging',
+            fallback: '7. เลือก Packaging',
           ),
           fontWeight: FontWeight.w700,
         ),
         const SizedBox(height: 4),
-        Wrap(
-          spacing: 8,
-          runSpacing: 4,
-          children: setup.packagings
-              .map(
-                (packaging) => ChoiceChip(
-                  label: Text(
-                    '${packaging.name} '
-                    '(${packaging.capacityKg.toStringAsFixed(0)} kg)',
+        ConstrainedBox(
+          constraints: const BoxConstraints(maxHeight: 144),
+          child: SingleChildScrollView(
+            primary: false,
+            child: Wrap(
+              spacing: 10,
+              runSpacing: 6,
+              children: [
+                for (final packaging in setup.packagings)
+                  ChoiceChip(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 12,
+                      vertical: 14,
+                    ),
+                    visualDensity: VisualDensity.standard,
+                    materialTapTargetSize: MaterialTapTargetSize.padded,
+                    label: AppText(
+                      '${packaging.name} '
+                      '(${packaging.capacityKg.toStringAsFixed(0)} kg)',
+                      fontSize: 16,
+                    ),
+                    selected: packaging == _packaging,
+                    onSelected: _orderInputsLocked || _itemGrade == null
+                        ? null
+                        : (_) => setState(() => _packaging = packaging),
                   ),
-                  selected: packaging == _packaging,
-                  onSelected: (_) => setState(() => _packaging = packaging),
-                ),
-              )
-              .toList(growable: false),
+              ],
+            ),
+          ),
         ),
       ],
     );
@@ -534,6 +804,8 @@ class _GoodsReceivePageState extends State<GoodsReceivePage> {
         : QuantityFormatter.roundHalfUp(reading.weightKg, decimalPlaces: 2);
     final loading = state is GoodsReceiveWeightLoading;
     final weightFailure = state is GoodsReceiveWeightFailure;
+    final waitingForUnload =
+        state is GoodsReceiveSuccess || state is GoodsReceiveWaitingForUnload;
     final hasPrintableWeight =
         reading?.isStable == true && (reading?.weightKg ?? 0) > 0;
     return Container(
@@ -549,10 +821,7 @@ class _GoodsReceivePageState extends State<GoodsReceivePage> {
           Icon(Icons.scale_rounded, size: 64, color: cs.primary),
           const SizedBox(height: 16),
           AppText(
-            context.tr(
-              'goods_receive.weight',
-              fallback: '4. น้ำหนักจากเครื่องชั่ง',
-            ),
+            context.tr('goods_receive.step_weigh', fallback: '8. ชั่งน้ำหนัก'),
             fontSize: 18,
             fontWeight: FontWeight.w700,
           ),
@@ -565,7 +834,13 @@ class _GoodsReceivePageState extends State<GoodsReceivePage> {
           ),
           const SizedBox(height: 8),
           AppText(
-            loading
+            waitingForUnload
+                ? context.tr(
+                    'goods_receive.waiting_for_unload',
+                    fallback:
+                        'ยกสินค้าออกให้เครื่องชั่งกลับเป็น 0 ก่อนชั่งรอบถัดไป',
+                  )
+                : loading
                 ? context.tr(
                     'goods_receive.waiting_stable',
                     fallback: 'กำลังรอค่าน้ำหนักนิ่งจากเครื่องชั่ง...',
@@ -591,46 +866,106 @@ class _GoodsReceivePageState extends State<GoodsReceivePage> {
     );
   }
 
+  String? _missingSelectionWarning(BuildContext context) {
+    final message = switch ((
+      _cartController.text.trim(),
+      _itemType,
+      _itemGroup,
+      _productId,
+      _sku,
+      _itemGrade,
+      _packaging,
+    )) {
+      ('', _, _, _, _, _, _) => (
+        'goods_receive.cart_required',
+        'กรุณาสแกน Cart ID',
+      ),
+      (_, null, _, _, _, _, _) => (
+        'goods_receive.item_type_required',
+        'กรุณาเลือกชนิด Item',
+      ),
+      (_, _, null, _, _, _, _) => (
+        'goods_receive.item_group_required',
+        'กรุณาเลือกกลุ่ม Item',
+      ),
+      (_, _, _, null, _, _, _) => (
+        'goods_receive.product_required',
+        'กรุณาเลือกสินค้า',
+      ),
+      (_, _, _, _, null, _, _) => (
+        'goods_receive.sku_required',
+        'กรุณาเลือก SKU สินค้า',
+      ),
+      (_, _, _, _, _, null, _) => (
+        'goods_receive.grade_required',
+        'กรุณาเลือก Grade Item',
+      ),
+      (_, _, _, _, _, _, null) => (
+        'goods_receive.packaging_required',
+        'กรุณาเลือก Packaging',
+      ),
+      _ => null,
+    };
+    return message == null
+        ? null
+        : context.tr(message.$1, fallback: message.$2);
+  }
+
   Widget _confirmButton(
     BuildContext context,
     GoodsReceiveSetup setup,
     WeightReading? reading,
     GoodsReceiveState state,
   ) {
-    final isEnabled =
+    final hasWeight =
+        state is GoodsReceiveWeightReady &&
         reading != null &&
-        reading.weightKg > 0 &&
-        _cartController.text.trim().isNotEmpty &&
-        _sku != null &&
-        _packaging != null &&
+        reading.isStable &&
+        reading.weightKg > 0;
+    final missingSelection = _missingSelectionWarning(context);
+    final isEnabled =
+        !_gradeMismatch &&
         state is! GoodsReceiveSubmitting &&
-        state is! GoodsReceiveClosing;
+        state is! GoodsReceiveClosing &&
+        state is! GoodsReceiveSuccess &&
+        state is! GoodsReceiveWaitingForUnload &&
+        (missingSelection != null || hasWeight);
 
     return CustomButton(
       text: context.tr(
-        'goods_receive.confirm_print',
-        fallback: '5. ยืนยันรับสินค้าและพิมพ์ Label',
+        'goods_receive.step_confirm_print',
+        fallback: '9. ยืนยันการ Print',
       ),
       icon: Icons.print_rounded,
       variant: CustomButtonVariant.success,
-      height: 58,
+      height: _actionButtonHeight,
+      maxTextLines: 2,
       width: double.infinity,
       onPressed: !isEnabled
           ? null
           : () {
+              if (missingSelection != null) {
+                CustomShowAlert.showWarning(missingSelection);
+                return;
+              }
+
+              final sku = _sku;
+              final packaging = _packaging;
+              final cartId = _cartController.text.trim();
+              if (!hasWeight || sku == null || packaging == null) return;
+
               final roundedWeightKg = QuantityFormatter.roundHalfUp(
                 reading.weightKg,
                 decimalPlaces: 2,
               );
-              _lastSubmittedCartId = _cartController.text.trim();
               context.read<GoodsReceiveBloc>().add(
                 GoodsReceiveSubmitRequested(
                   setup: setup,
                   reading: reading,
                   request: GoodsReceiveRequest(
-                    cartId: _lastSubmittedCartId,
-                    skuId: _sku?.id ?? '',
-                    packagingId: _packaging?.id ?? '',
+                    cartId: cartId,
+                    skuId: sku.id,
+                    packagingId: packaging.id,
                     weightKg: roundedWeightKg,
                     lineId: setup.station.lineId,
                     scaleId: setup.station.scaleId,
@@ -661,24 +996,26 @@ class _GoodsReceivePageState extends State<GoodsReceivePage> {
     return Row(
       children: [
         Expanded(
+          flex: 3,
+          child: _confirmButton(context, setup, reading, state),
+        ),
+        const SizedBox(width: 12),
+        Expanded(
+          flex: 2,
           child: CustomButton(
             text: context.tr(
-              'goods_receive.close_order',
-              fallback: 'Close Order',
+              'goods_receive.step_close_order',
+              fallback: '10. Close Order',
             ),
             icon: Icons.inventory_2_outlined,
             variant: busy
                 ? CustomButtonVariant.disabled
                 : CustomButtonVariant.danger,
-            height: 58,
+            height: _actionButtonHeight,
+            maxTextLines: 2,
             width: double.infinity,
             onPressed: busy ? null : () => _confirmCloseOrder(context, setup),
           ),
-        ),
-        const SizedBox(width: 12),
-        Expanded(
-          flex: 2,
-          child: _confirmButton(context, setup, reading, state),
         ),
       ],
     );
@@ -722,40 +1059,32 @@ class _GoodsReceivePageState extends State<GoodsReceivePage> {
   }
 
   Widget _info(String label, String value) => Row(
+    crossAxisAlignment: CrossAxisAlignment.start,
     children: [
-      AppText('$label: ', fontSize: 13, fontWeight: FontWeight.w600),
-      Expanded(
-        child: AppText(value, fontSize: 13, overflow: TextOverflow.ellipsis),
-      ),
+      AppText('$label: ', fontWeight: FontWeight.w600),
+      Expanded(child: AppText(value)),
     ],
   );
 }
 
 class _SkuImage extends StatelessWidget {
-  const _SkuImage({required this.sku, required this.selected});
+  const _SkuImage({required this.sku});
 
   final ReceiveSku sku;
-  final bool selected;
 
   @override
   Widget build(BuildContext context) {
-    final colorScheme = Theme.of(context).colorScheme;
-    final fallback = Icon(
-      Icons.inventory_2_rounded,
-      size: 38,
-      color: selected ? colorScheme.primary : colorScheme.onSurfaceVariant,
+    final emptyImage = SizedBox(
+      key: Key('goods-receive-sku-image-empty-${sku.id}'),
     );
     final imageUrl = sku.imageUrl;
-    if (imageUrl == null || imageUrl.isEmpty) return fallback;
+    if (imageUrl == null || imageUrl.trim().isEmpty) return emptyImage;
 
-    return SizedBox(
-      width: 56,
-      height: 48,
-      child: Image.network(
-        imageUrl,
-        fit: BoxFit.contain,
-        errorBuilder: (context, error, stackTrace) => fallback,
-      ),
+    return Image.network(
+      imageUrl.trim(),
+      key: Key('goods-receive-sku-image-${sku.id}'),
+      fit: BoxFit.cover,
+      errorBuilder: (context, error, stackTrace) => emptyImage,
     );
   }
 }

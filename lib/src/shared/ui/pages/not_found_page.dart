@@ -1,5 +1,7 @@
+import 'package:bs_mobile/src/core/localization/locale_extension.dart';
 import 'package:bs_mobile/src/core/routing/routes.dart';
 import 'package:bs_mobile/src/shared/ui/widgets/app_text.dart';
+import 'package:bs_mobile/src/shared/ui/widgets/custom_gradient_app_bar.dart';
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 
@@ -11,7 +13,9 @@ class NotFoundPage extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      appBar: AppBar(title: const AppText('Page not found')),
+      appBar: CustomGradientAppBar(
+        title: context.tr('not_found.title', fallback: 'Page not found'),
+      ),
       body: Center(
         child: Column(
           mainAxisSize: MainAxisSize.min,

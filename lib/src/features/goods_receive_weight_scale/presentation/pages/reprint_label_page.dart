@@ -206,6 +206,9 @@ class _ReprintLabelPageState extends State<ReprintLabelPage> {
                   '${context.tr('reprint_label.print_selected', fallback: 'พิมพ์ Label ที่เลือก')} (${_selected.length})',
               icon: Icons.print_rounded,
               variant: CustomButtonVariant.success,
+              height: 76,
+              width: double.infinity,
+              maxTextLines: 2,
               onPressed: _selected.isEmpty
                   ? null
                   : () => context.read<ReprintLabelBloc>().add(

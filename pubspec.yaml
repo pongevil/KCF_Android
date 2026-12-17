@@ -1,7 +1,7 @@
 name: bs_mobile
 description: "KCF WM3 production mobile client (pragmatic feature-first)."
 publish_to: "none"
-version: 1.0.4+1
+version: 1.0.12+1
 
 environment:
   sdk: ">=3.10.3 <4.0.0"

@@ -36,6 +36,14 @@ final class GoodsReceiveWeightReady extends GoodsReceiveState {
   List<Object?> get props => [setup, reading];
 }
 
+final class GoodsReceiveWaitingForUnload extends GoodsReceiveState {
+  const GoodsReceiveWaitingForUnload(this.setup, this.reading);
+  final GoodsReceiveSetup setup;
+  final WeightReading reading;
+  @override
+  List<Object?> get props => [setup, reading];
+}
+
 final class GoodsReceiveWeightFailure extends GoodsReceiveState {
   const GoodsReceiveWeightFailure(this.setup, this.message);
 

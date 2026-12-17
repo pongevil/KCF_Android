@@ -1,4 +1,5 @@
 import 'package:bs_mobile/src/shared/ui/widgets/app_text.dart';
+import 'package:bs_mobile/src/shared/ui/widgets/custom_gradient_app_bar.dart';
 import 'package:flutter/material.dart';
 
 /// Placeholder for WMS / upcoming features.
@@ -11,7 +12,7 @@ class ComingSoonPage extends StatelessWidget {
   Widget build(BuildContext context) {
     final cs = Theme.of(context).colorScheme;
     return Scaffold(
-      appBar: AppBar(title: AppText(title)),
+      appBar: CustomGradientAppBar(title: title),
       body: Center(
         child: Column(
           mainAxisSize: MainAxisSize.min,

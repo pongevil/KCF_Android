@@ -2,7 +2,6 @@ import 'dart:io';
 
 import 'package:bs_mobile/src/core/network/api_client.dart';
 import 'package:bs_mobile/src/core/network/app_exception.dart';
-import 'package:bs_mobile/src/global/local/app_storage.dart';
 import 'package:bs_mobile/src/global/models/api_base_response.dart';
 import 'package:bs_mobile/src/shared/to_display_show.dart';
 import 'package:package_info_plus/package_info_plus.dart';
@@ -30,18 +29,13 @@ class VersionRepository {
 
   VersionRepository(this._apiClient);
 
-  /// Checks app version when a refresh token (session) exists.
-  /// Returns [ApiBaseResponse] with messageCode `1` and text `Login` if unauthenticated.
+  /// Checks the installed version against the public update endpoint.
   Future<ApiBaseResponse> fetchVersionStatus() async {
-    final refreshToken = await AppStorage.getRefreshToken();
-    if (refreshToken == null || refreshToken.isEmpty) {
-      return ApiBaseResponse(messageCode: 1, messageText: 'Login');
-    }
-
     final packageInfo = await PackageInfo.fromPlatform();
     final result = await _apiClient.get(
       '$_appVersionPath/checkversion',
       queryParameters: {'version': packageInfo.version},
+      useAuth: false,
     );
     return ApiBaseResponse.fromJson(result.data);
   }

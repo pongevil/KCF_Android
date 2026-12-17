@@ -3,6 +3,7 @@ import 'dart:io';
 import 'package:bs_mobile/src/core/barcode/barcode_scan_value.dart';
 import 'package:bs_mobile/src/shared/camera/camera_image_utils.dart';
 import 'package:bs_mobile/src/shared/ui/widgets/app_text.dart';
+import 'package:bs_mobile/src/shared/ui/widgets/custom_gradient_app_bar.dart';
 import 'package:camera/camera.dart';
 import 'package:flutter/material.dart';
 import 'package:google_mlkit_barcode_scanning/google_mlkit_barcode_scanning.dart';
@@ -168,6 +169,15 @@ class _BarcodeScannerPageState extends State<BarcodeScannerPage> {
     return Scaffold(
       backgroundColor: Colors.black,
       appBar: AppBar(
+        toolbarHeight: CustomGradientAppBar.toolbarHeight,
+        leadingWidth: CustomGradientAppBar.leadingWidth,
+        leading: Navigator.canPop(context)
+            ? BackButton(
+                style: IconButton.styleFrom(
+                  iconSize: CustomGradientAppBar.backIconSize,
+                ),
+              )
+            : null,
         title: AppText(
           widget.title,
           style: const TextStyle(

@@ -16,6 +16,7 @@ class CustomButton extends StatefulWidget {
     this.icon,
     this.width,
     this.height,
+    this.maxTextLines = 1,
   });
 
   final String text;
@@ -26,6 +27,7 @@ class CustomButton extends StatefulWidget {
   final IconData? icon;
   final double? width;
   final double? height;
+  final int maxTextLines;
 
   @override
   State<CustomButton> createState() => _CustomButtonState();
@@ -141,7 +143,7 @@ class _CustomButtonState extends State<CustomButton>
                     Flexible(
                       child: AppText(
                         widget.text,
-                        maxLines: 1,
+                        maxLines: widget.maxTextLines,
                         overflow: TextOverflow.ellipsis,
                         textAlign: TextAlign.center,
                         style: TextStyle(
