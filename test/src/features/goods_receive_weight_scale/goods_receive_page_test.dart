@@ -162,10 +162,6 @@ void main() {
       ('กรุณาเลือกกลุ่ม Item', () => selectDropdown(tester, 1, 'Breast')),
       ('กรุณาเลือกสินค้า', () => selectDropdown(tester, 2, 'Whole chicken')),
       ('กรุณาเลือก SKU สินค้า', () => tester.tap(find.text('Chicken'))),
-      (
-        'กรุณาเลือก Grade Item',
-        () => tester.tap(find.widgetWithText(ChoiceChip, 'A')),
-      ),
       ('กรุณาเลือก Packaging', () async {}),
     ];
     final grade = find.widgetWithText(ChoiceChip, 'A');
@@ -184,7 +180,7 @@ void main() {
       );
       expect(
         tester.widget<ChoiceChip>(packaging).onSelected,
-        index >= 6 ? isNotNull : isNull,
+        index >= 5 ? isNotNull : isNull,
       );
       await tester.tap(find.text('9. ยืนยันการ Print'));
       await tester.pumpAndSettle();
@@ -265,7 +261,7 @@ void main() {
     },
   );
 
-  testWidgets('filters SKUs and blocks proceeding when grade does not match', (
+  testWidgets('filters SKUs and allows any optional grade selection', (
     tester,
   ) async {
     await tester.binding.setSurfaceSize(const Size(1200, 800));
@@ -374,20 +370,12 @@ void main() {
     await tester.tap(find.widgetWithText(ChoiceChip, 'D'));
     await tester.pumpAndSettle();
 
-    expect(
-      find.text('Grade D ไม่ตรงกับ SKU 2 กรุณาเลือก Grade ให้ตรงกับสินค้า'),
-      findsOneWidget,
-    );
+    expect(find.textContaining('ไม่ตรงกับ SKU'), findsNothing);
     expect(find.text('Breast B'), findsOneWidget);
     final packaging = find.widgetWithText(ChoiceChip, '5 kg (5 kg)');
-    final printButton = find.widgetWithText(CustomButton, '9. ยืนยันการ Print');
-    expect(tester.widget<ChoiceChip>(packaging).onSelected, isNull);
-    expect(tester.widget<CustomButton>(printButton).onPressed, isNull);
-    verifyNever(() => goodsRepository.receive(any()));
+    expect(tester.widget<ChoiceChip>(packaging).onSelected, isNotNull);
 
     await tester.pump(const Duration(seconds: 4));
-    await tester.pumpAndSettle();
-    await tester.tap(find.widgetWithText(ChoiceChip, 'B'));
     await tester.pumpAndSettle();
     expect(find.text('Breast A'), findsOneWidget);
     expect(find.text('Breast B'), findsOneWidget);
@@ -406,7 +394,7 @@ void main() {
       isFalse,
     );
     expect(tester.widget<ChoiceChip>(packaging).selected, isFalse);
-    expect(tester.widget<ChoiceChip>(packaging).onSelected, isNull);
+    expect(tester.widget<ChoiceChip>(packaging).onSelected, isNotNull);
   });
 
   testWidgets('lists products by group and only displays linked SKUs', (
@@ -566,13 +554,10 @@ void main() {
     await tester.pumpAndSettle();
 
     final cart = find.byType(EditableText);
-    final grade = find.widgetWithText(ChoiceChip, 'A');
     final packaging = find.widgetWithText(ChoiceChip, '5 kg (5 kg)');
     final printButton = find.widgetWithText(CustomButton, '9. ยืนยันการ Print');
     await selectProduct(tester);
     await tester.tap(find.text('Chicken'));
-    await tester.pump();
-    await tester.tap(grade);
     await tester.pump();
     await tester.tap(packaging);
     await tester.pumpAndSettle();
@@ -600,7 +585,10 @@ void main() {
           .initialValue,
       'product',
     );
-    expect(tester.widget<ChoiceChip>(grade).selected, isTrue);
+    expect(
+      tester.widget<ChoiceChip>(find.widgetWithText(ChoiceChip, 'A')).selected,
+      isFalse,
+    );
     expect(tester.widget<ChoiceChip>(packaging).selected, isTrue);
     expect(tester.widget<CustomButton>(printButton).onPressed, isNull);
 
@@ -654,7 +642,10 @@ void main() {
           .initialValue,
       isNull,
     );
-    expect(tester.widget<ChoiceChip>(grade).selected, isFalse);
+    expect(
+      tester.widget<ChoiceChip>(find.widgetWithText(ChoiceChip, 'A')).selected,
+      isFalse,
+    );
     expect(tester.widget<ChoiceChip>(packaging).selected, isFalse);
 
     await tester.pump(const Duration(seconds: 4));

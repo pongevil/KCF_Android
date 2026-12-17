@@ -30,7 +30,6 @@ class _GoodsReceivePageState extends State<GoodsReceivePage> {
   String? _itemGroup;
   String? _productId;
   String? _itemGrade;
-  bool _gradeMismatch = false;
   WeightScaleMapping? _selectedMapping;
   WeightReading? _latestReading;
   bool _orderHasPrinted = false;
@@ -167,7 +166,6 @@ class _GoodsReceivePageState extends State<GoodsReceivePage> {
           _sku = null;
           _itemGrade = null;
           _packaging = null;
-          _gradeMismatch = false;
           _latestReading = null;
           _orderHasPrinted = false;
           _cartFocus.requestFocus();
@@ -441,38 +439,14 @@ class _GoodsReceivePageState extends State<GoodsReceivePage> {
       _itemGroup = group;
       _productId = productId;
       _itemGrade = null;
-      _gradeMismatch = false;
       _sku = null;
       _packaging = null;
     });
   }
 
-  void _selectItemGrade(BuildContext context, String grade) {
-    final sku = _sku;
-    if (sku == null) return;
-    if (sku.grade?.toUpperCase() != grade) {
-      setState(() {
-        _itemGrade = null;
-        _packaging = null;
-        _gradeMismatch = true;
-      });
-      CustomShowAlert.showWarning(
-        context.tr(
-          'goods_receive.grade_mismatch',
-          fallback:
-              'Grade {grade} ไม่ตรงกับ SKU {sku} กรุณาเลือก Grade ให้ตรงกับสินค้า',
-          params: {'grade': grade, 'sku': sku.code},
-        ),
-      );
-      return;
-    }
-
+  void _selectItemGrade(String grade) {
     if (_itemGrade == grade) return;
-    setState(() {
-      _itemGrade = grade;
-      _packaging = null;
-      _gradeMismatch = false;
-    });
+    setState(() => _itemGrade = grade);
   }
 
   String? _selectedCategoryId(GoodsReceiveSetup setup) => setup.itemTypes
@@ -629,7 +603,7 @@ class _GoodsReceivePageState extends State<GoodsReceivePage> {
                     materialTapTargetSize: MaterialTapTargetSize.padded,
                     onSelected: _orderInputsLocked || _sku == null
                         ? null
-                        : (_) => _selectItemGrade(context, grade.id),
+                        : (_) => _selectItemGrade(grade.id),
                   ),
               ],
             ),
@@ -690,7 +664,6 @@ class _GoodsReceivePageState extends State<GoodsReceivePage> {
                                   _sku = sku;
                                   _itemGrade = null;
                                   _packaging = null;
-                                  _gradeMismatch = false;
                                 });
                               },
                         borderRadius: BorderRadius.circular(12),
@@ -780,7 +753,7 @@ class _GoodsReceivePageState extends State<GoodsReceivePage> {
                       fontSize: 16,
                     ),
                     selected: packaging == _packaging,
-                    onSelected: _orderInputsLocked || _itemGrade == null
+                    onSelected: _orderInputsLocked || _sku == null
                         ? null
                         : (_) => setState(() => _packaging = packaging),
                   ),
@@ -873,34 +846,29 @@ class _GoodsReceivePageState extends State<GoodsReceivePage> {
       _itemGroup,
       _productId,
       _sku,
-      _itemGrade,
       _packaging,
     )) {
-      ('', _, _, _, _, _, _) => (
+      ('', _, _, _, _, _) => (
         'goods_receive.cart_required',
         'กรุณาสแกน Cart ID',
       ),
-      (_, null, _, _, _, _, _) => (
+      (_, null, _, _, _, _) => (
         'goods_receive.item_type_required',
         'กรุณาเลือกชนิด Item',
       ),
-      (_, _, null, _, _, _, _) => (
+      (_, _, null, _, _, _) => (
         'goods_receive.item_group_required',
         'กรุณาเลือกกลุ่ม Item',
       ),
-      (_, _, _, null, _, _, _) => (
+      (_, _, _, null, _, _) => (
         'goods_receive.product_required',
         'กรุณาเลือกสินค้า',
       ),
-      (_, _, _, _, null, _, _) => (
+      (_, _, _, _, null, _) => (
         'goods_receive.sku_required',
         'กรุณาเลือก SKU สินค้า',
       ),
-      (_, _, _, _, _, null, _) => (
-        'goods_receive.grade_required',
-        'กรุณาเลือก Grade Item',
-      ),
-      (_, _, _, _, _, _, null) => (
+      (_, _, _, _, _, null) => (
         'goods_receive.packaging_required',
         'กรุณาเลือก Packaging',
       ),
@@ -924,7 +892,6 @@ class _GoodsReceivePageState extends State<GoodsReceivePage> {
         reading.weightKg > 0;
     final missingSelection = _missingSelectionWarning(context);
     final isEnabled =
-        !_gradeMismatch &&
         state is! GoodsReceiveSubmitting &&
         state is! GoodsReceiveClosing &&
         state is! GoodsReceiveSuccess &&
